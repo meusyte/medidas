@@ -90,7 +90,6 @@
         .btn-export:hover { background-color: #15803d; }
         .btn-clear-sec { background-color: #64748b; color: white; margin-bottom: 15px; float: right; }
         
-        /* Botões Estreitos da Tabela */
         .btn-edit-sm { 
             background-color: #f59e0b; 
             color: white; 
@@ -126,7 +125,6 @@
             backdrop-filter: blur(8px);
         }
 
-        /* Estilo da Tabela Ajustado para Colunas Estreitas */
         table { width: 100%; border-collapse: collapse; font-size: 13px; color: #f8fafc; table-layout: auto; }
         th, td { border: 1px solid rgba(255, 255, 255, 0.15); padding: 10px 12px; text-align: left; }
         th { background-color: rgba(30, 41, 59, 0.9); color: #38bdf8; font-weight: 700; position: sticky; top: 0; }
@@ -289,7 +287,6 @@
         </div>
         <p class="subtitle">As alterações feitas aqui serão salvas diretamente na sua Planilha do Google Drive.</p>
 
-        <!-- FORMULÁRIO COMPLETO COM TODOS OS CAMPOS -->
         <form id="formMaquina" onsubmit="salvarMaquina(event)">
             <input type="hidden" id="editIndex" value="-1">
 
@@ -344,7 +341,6 @@
 
         <h2>📋 Máquinas na Planilha (<span id="totalContador">0</span>)</h2>
         
-        <!-- TABELA ESTREITA EXIBINDO APENAS AS COLUNAS SOLICITADAS -->
         <div class="table-responsive-container">
             <table>
                 <thead>
@@ -438,7 +434,6 @@
         btn.disabled = true;
 
         if (editIndex >= 0) {
-            // Edição de máquina existente
             btn.innerText = '⏳ Atualizando...';
             const rowIndex = editIndex + 1;
             
@@ -450,7 +445,6 @@
             alert('Alterações enviadas para atualização!');
             cancelarEdicao();
         } else {
-            // Cadastro de nova máquina
             btn.innerText = '⏳ Salvando na Planilha...';
             try {
                 await fetch(URL_GOOGLE_SCRIPT, {
@@ -471,7 +465,6 @@
         if (editIndex < 0) btn.innerText = '➕ Cadastrar no Google Drive';
     }
 
-    // Preenche o formulário e faz scroll suave até o topo
     function editarMaquina(index) {
         const item = bancoDados[index];
         if (!item) return;
@@ -490,7 +483,6 @@
         const btnCancelar = document.getElementById('btnCancelarEdicao');
         if (btnCancelar) btnCancelar.style.display = 'inline-block';
 
-        // Sobe suavemente até o formulário de edição
         document.getElementById('formMaquina').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
@@ -540,6 +532,7 @@
         else if (idTela === 'telaCadastro') atualizarTabelaCadastro();
     }
 
+    // Exibe apenas Marca e Modelo no select
     function carregarSelectCalculadora(lista) {
         const select = document.getElementById('modeloSelect');
         select.innerHTML = '';
@@ -555,9 +548,8 @@
         lista.forEach((item, index) => {
             const opt = document.createElement('option');
             opt.value = index;
-            const temInfoExtra = item.infoAdd && item.infoAdd.trim() !== '';
-            const medidasTexto = item.medidas ? item.medidas : 'Sem medidas';
-            opt.innerText = `${item.marca} - ${item.modelo}${temInfoExtra ? ' *' : ''} | ${medidasTexto} | VOL: ${item.vol || '-'} | ${item.peso}kg`;
+            // Exibe apenas Marca - Modelo
+            opt.innerText = `${item.marca} - ${item.modelo}`;
             select.appendChild(opt);
         });
 
@@ -586,7 +578,7 @@
         const textoSelecionado = select.options[select.selectedIndex].innerText;
         const modeloEncontrado = bancoDados.find(item => {
             const nomeComposed = `${item.marca} - ${item.modelo}`;
-            return textoSelecionado.startsWith(nomeComposed);
+            return textoSelecionado === nomeComposed;
         });
 
         if (!modeloEncontrado) return;
@@ -655,7 +647,6 @@
         caixaTotal.innerText = `Total de Máquinas: ${totalQtd} un | Total VOL: ${volFormatado} | Peso Total da Carga: ${totalPeso.toFixed(2)} kg`;
     }
 
-    // Renderiza a tabela compacta (Marca, Modelo, Medidas, VOL, Peso e Ações)
     function atualizarTabelaCadastro() {
         const corpo = document.getElementById('corpoTabelaCadastro');
         const contador = document.getElementById('totalContador');
