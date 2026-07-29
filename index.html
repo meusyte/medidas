@@ -350,29 +350,39 @@
 </div>
 
 <script>
-    // URL do seu Google Apps Script já inserida!
     const URL_GOOGLE_SCRIPT = "https://script.google.com/macros/s/AKfycbwZQ7jS-LcjC_J9l4NVmlFxy69lZmV4CG0px2riQLEZMHCF5QPb_QP7aV_Yq-fuzQg4/exec";
 
     let bancoDados = [];
     let listaCarga = [];
 
-    async function carregarDadosDrive() {
+    // Função Callback ativada via JSONP
+    function callbackCarregarDados(data) {
+        const status = document.getElementById('loadingStatus');
+        bancoDados = data;
+        status.innerText = '✅ Conectado ao Google Drive';
+        setTimeout(() => { status.style.display = 'none'; }, 3000);
+        
+        carregarSelectCalculadora(bancoDados);
+        atualizarTabelaCadastro();
+    }
+
+    function carregarDadosDrive() {
         const status = document.getElementById('loadingStatus');
         status.style.display = 'inline-block';
         status.innerText = '🔄 Sincronizando com Google Drive...';
 
-        try {
-            const resp = await fetch(URL_GOOGLE_SCRIPT);
-            bancoDados = await resp.json();
-            status.innerText = '✅ Conectado ao Google Drive';
-            setTimeout(() => { status.style.display = 'none'; }, 3000);
-        } catch (err) {
-            console.error(err);
-            status.innerText = '❌ Erro ao conectar ao Google Drive';
-        }
+        // Remove script antigo se existir
+        const scriptAntigo = document.getElementById('jsonpScript');
+        if (scriptAntigo) scriptAntigo.remove();
 
-        carregarSelectCalculadora(bancoDados);
-        atualizarTabelaCadastro();
+        // Insere tag script para bypass de CORS usando JSONP
+        const script = document.createElement('script');
+        script.id = 'jsonpScript';
+        script.src = `${URL_GOOGLE_SCRIPT}?callback=callbackCarregarDados`;
+        script.onerror = function() {
+            status.innerText = '❌ Erro ao conectar ao Google Drive';
+        };
+        document.body.appendChild(script);
     }
 
     async function salvarMaquina(e) {
@@ -590,6 +600,7 @@
         alert('Copiado!');
     }
 
+    // Inicia a carga dos dados assim que a página abre
     carregarDadosDrive();
 </script>
 
