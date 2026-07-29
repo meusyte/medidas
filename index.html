@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Calculadora de medidas de maquina</title>
-    <!-- Lib SheetJS para ler planilhas Excel -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
@@ -90,7 +89,11 @@
         .btn-export { background-color: #16a34a; color: white; }
         .btn-export:hover { background-color: #15803d; }
         .btn-clear-sec { background-color: #64748b; color: white; margin-bottom: 15px; float: right; }
-        .btn-danger-sm { background-color: #ef4444; color: white; padding: 4px 8px; font-size: 12px; border-radius: 4px; }
+        .btn-danger-sm { background-color: #ef4444; color: white; padding: 5px 10px; font-size: 12px; border-radius: 4px; border: none; cursor: pointer; }
+        .btn-danger-sm:hover { background-color: #dc2626; }
+        .btn-edit-sm { background-color: #f59e0b; color: white; padding: 5px 10px; font-size: 12px; border-radius: 4px; border: none; cursor: pointer; margin-right: 4px; }
+        .btn-edit-sm:hover { background-color: #d97706; }
+        .btn-cancel { background-color: #64748b; color: white; display: none; }
 
         .table-responsive-container {
             width: 100%;
@@ -263,6 +266,7 @@
         <p class="subtitle">As alterações feitas aqui serão salvas diretamente na sua Planilha do Google Drive.</p>
 
         <form id="formMaquina" onsubmit="salvarMaquina(event)">
+            <input type="hidden" id="editIndex" value="-1">
             <div class="form-grid">
                 <div class="form-group">
                     <label for="marca">Marca / Origem *</label>
@@ -307,6 +311,7 @@
 
             <div class="actions-bar">
                 <button type="submit" class="btn-add" id="btnSalvar">➕ Cadastrar no Google Drive</button>
+                <button type="button" class="btn-cancel" id="btnCancelarEdicao" onclick="cancelarEdicao()">❌ Cancelar Edição</button>
                 <button type="button" class="btn-export" onclick="exportarJSON()">📋 Exportar JSON</button>
             </div>
         </form>
@@ -325,11 +330,12 @@
                         <th>Mesa</th>
                         <th>Motor</th>
                         <th>Inf. Add</th>
+                        <th>Ações</th>
                     </tr>
                 </thead>
                 <tbody id="corpoTabelaCadastro">
                     <tr>
-                        <td colspan="8" style="text-align: center; color: #cbd5e1;">Carregando banco do Google Drive...</td>
+                        <td colspan="9" style="text-align: center; color: #cbd5e1;">Carregando banco do Google Drive...</td>
                     </tr>
                 </tbody>
             </table>
@@ -355,43 +361,47 @@
     let bancoDados = [];
     let listaCarga = [];
 
-    // Função Callback ativada via JSONP
     function callbackCarregarDados(data) {
         const status = document.getElementById('loadingStatus');
-        bancoDados = data;
-        status.innerText = '✅ Conectado ao Google Drive';
-        setTimeout(() => { status.style.display = 'none'; }, 3000);
-        
-        carregarSelectCalculadora(bancoDados);
-        atualizarTabelaCadastro();
+        if (data && Array.isArray(data)) {
+            bancoDados = data;
+            if (status) {
+                status.innerText = '✅ Conectado ao Google Drive';
+                setTimeout(() => { status.style.display = 'none'; }, 3000);
+            }
+            carregarSelectCalculadora(bancoDados);
+            atualizarTabelaCadastro();
+        } else {
+            // Callback de operações (edição/exclusão)
+            setTimeout(carregarDadosDrive, 1000);
+        }
     }
 
     function carregarDadosDrive() {
         const status = document.getElementById('loadingStatus');
-        status.style.display = 'inline-block';
-        status.innerText = '🔄 Sincronizando com Google Drive...';
+        if (status) {
+            status.style.display = 'inline-block';
+            status.innerText = '🔄 Sincronizando com Google Drive...';
+        }
 
-        // Remove script antigo se existir
         const scriptAntigo = document.getElementById('jsonpScript');
         if (scriptAntigo) scriptAntigo.remove();
 
-        // Insere tag script para bypass de CORS usando JSONP
         const script = document.createElement('script');
         script.id = 'jsonpScript';
-        script.src = `${URL_GOOGLE_SCRIPT}?callback=callbackCarregarDados`;
+        script.src = `${URL_GOOGLE_SCRIPT}?callback=callbackCarregarDados&t=${Date.now()}`;
         script.onerror = function() {
-            status.innerText = '❌ Erro ao conectar ao Google Drive';
+            if (status) status.innerText = '❌ Erro ao conectar ao Google Drive';
         };
         document.body.appendChild(script);
     }
 
     async function salvarMaquina(e) {
         e.preventDefault();
+        const editIndex = parseInt(document.getElementById('editIndex').value);
         const btn = document.getElementById('btnSalvar');
-        btn.disabled = true;
-        btn.innerText = '⏳ Salvando na Planilha...';
 
-        const novaMaquina = {
+        const maquinaDados = {
             marca: document.getElementById('marca').value.trim(),
             modelo: document.getElementById('modelo').value.trim(),
             medidas: document.getElementById('medidas').value.trim(),
@@ -402,22 +412,79 @@
             infoAdd: document.getElementById('infoAdd').value.trim()
         };
 
-        try {
-            await fetch(URL_GOOGLE_SCRIPT, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(novaMaquina)
-            });
+        btn.disabled = true;
 
-            document.getElementById('formMaquina').reset();
-            alert('Máquina enviada com sucesso para a Planilha do Google Drive!');
-            setTimeout(carregarDadosDrive, 1500);
-        } catch (err) {
-            alert('Erro ao salvar no Google Drive: ' + err.message);
-        } finally {
-            btn.disabled = false;
-            btn.innerText = '➕ Cadastrar no Google Drive';
+        if (editIndex >= 0) {
+            // Modo Edição
+            btn.innerText = '⏳ Atualizando...';
+            const rowIndex = editIndex + 1; // 1-indexed (desconsidera cabeçalho)
+            
+            const script = document.createElement('script');
+            const dataStr = encodeURIComponent(JSON.stringify(maquinaDados));
+            script.src = `${URL_GOOGLE_SCRIPT}?action=edit&rowIndex=${rowIndex}&data=${dataStr}&callback=callbackCarregarDados&t=${Date.now()}`;
+            document.body.appendChild(script);
+
+            alert('Alterações enviadas para atualização!');
+            cancelarEdicao();
+        } else {
+            // Modo Novo Cadastro
+            btn.innerText = '⏳ Salvando na Planilha...';
+            try {
+                await fetch(URL_GOOGLE_SCRIPT, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(maquinaDados)
+                });
+                document.getElementById('formMaquina').reset();
+                alert('Máquina enviada com sucesso para a Planilha do Google Drive!');
+                setTimeout(carregarDadosDrive, 1500);
+            } catch (err) {
+                alert('Erro ao salvar no Google Drive: ' + err.message);
+            }
+        }
+
+        btn.disabled = false;
+        if (editIndex < 0) btn.innerText = '➕ Cadastrar no Google Drive';
+    }
+
+    function editarMaquina(index) {
+        const item = bancoDados[index];
+        if (!item) return;
+
+        document.getElementById('editIndex').value = index;
+        document.getElementById('marca').value = item.marca || '';
+        document.getElementById('modelo').value = item.modelo || '';
+        document.getElementById('medidas').value = item.medidas || '';
+        document.getElementById('vol').value = item.vol || '';
+        document.getElementById('peso').value = item.peso || '';
+        document.getElementById('mesa').value = item.mesa || '';
+        document.getElementById('motor').value = item.motor || '';
+        document.getElementById('infoAdd').value = item.infoAdd || '';
+
+        document.getElementById('btnSalvar').innerText = '💾 Salvar Alterações';
+        document.getElementById('btnCancelarEdicao').style.display = 'inline-block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function cancelarEdicao() {
+        document.getElementById('editIndex').value = '-1';
+        document.getElementById('formMaquina').reset();
+        document.getElementById('btnSalvar').innerText = '➕ Cadastrar no Google Drive';
+        document.getElementById('btnCancelarEdicao').style.display = 'none';
+    }
+
+    function excluirMaquina(index) {
+        const item = bancoDados[index];
+        if (!item) return;
+
+        if (confirm(`Tem certeza que deseja excluir "${item.marca} - ${item.modelo}" da planilha no Google Drive?`)) {
+            const rowIndex = index + 1;
+            const script = document.createElement('script');
+            script.src = `${URL_GOOGLE_SCRIPT}?action=delete&rowIndex=${rowIndex}&callback=callbackCarregarDados&t=${Date.now()}`;
+            document.body.appendChild(script);
+
+            alert('Solicitação de exclusão enviada!');
         }
     }
 
@@ -566,11 +633,11 @@
         contador.textContent = bancoDados.length;
 
         if (bancoDados.length === 0) {
-            corpo.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #cbd5e1;">Nenhuma máquina na planilha.</td></tr>`;
+            corpo.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #cbd5e1;">Nenhuma máquina na planilha.</td></tr>`;
             return;
         }
 
-        corpo.innerHTML = bancoDados.map((m) => `
+        corpo.innerHTML = bancoDados.map((m, index) => `
             <tr>
                 <td><strong>${m.marca}</strong></td>
                 <td>${m.modelo}</td>
@@ -580,6 +647,10 @@
                 <td>${m.mesa || '-'}</td>
                 <td>${m.motor || '-'}</td>
                 <td>${m.infoAdd || '-'}</td>
+                <td>
+                    <button class="btn-edit-sm" onclick="editarMaquina(${index})">✏️ Editar</button>
+                    <button class="btn-danger-sm" onclick="excluirMaquina(${index})">🗑️ Excluir</button>
+                </td>
             </tr>
         `).join('');
     }
@@ -600,7 +671,6 @@
         alert('Copiado!');
     }
 
-    // Inicia a carga dos dados assim que a página abre
     carregarDadosDrive();
 </script>
 
