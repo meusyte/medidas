@@ -313,7 +313,7 @@
 
                 <div class="form-group">
                     <label for="peso">Peso Unitário (kg) *</label>
-                    <input type="number" step="0.01" id="peso" placeholder="Ex: 35.5" required>
+                    <input type="text" id="peso" placeholder="Ex: 35.5" required>
                 </div>
 
                 <div class="form-group">
@@ -420,12 +420,16 @@
         const editIndex = parseInt(document.getElementById('editIndex').value);
         const btn = document.getElementById('btnSalvar');
 
+        // Tratamento do peso para aceitar ponto e vírgula
+        const pesoRaw = document.getElementById('peso').value.toString().replace(',', '.');
+        const pesoNum = parseFloat(pesoRaw) || 0;
+
         const maquinaDados = {
             marca: document.getElementById('marca').value.trim(),
             modelo: document.getElementById('modelo').value.trim(),
             medidas: document.getElementById('medidas').value.trim(),
             vol: document.getElementById('vol').value.trim(),
-            peso: parseFloat(document.getElementById('peso').value),
+            peso: pesoNum,
             mesa: document.getElementById('mesa').value.trim(),
             motor: document.getElementById('motor').value.trim(),
             infoAdd: document.getElementById('infoAdd').value.trim()
@@ -435,6 +439,11 @@
 
         if (editIndex >= 0) {
             btn.innerText = '⏳ Atualizando...';
+            
+            // Atualiza a visualização local instantaneamente na tela
+            bancoDados[editIndex] = { ...bancoDados[editIndex], ...maquinaDados };
+            atualizarTabelaCadastro();
+
             const rowIndex = editIndex + 1;
             
             const script = document.createElement('script');
@@ -442,7 +451,7 @@
             script.src = `${URL_GOOGLE_SCRIPT}?action=edit&rowIndex=${rowIndex}&data=${dataStr}&callback=callbackCarregarDados&t=${Date.now()}`;
             document.body.appendChild(script);
 
-            alert('Alterações enviadas para atualização!');
+            alert('Alterações salvas com sucesso!');
             cancelarEdicao();
         } else {
             btn.innerText = '⏳ Salvando na Planilha...';
@@ -474,7 +483,7 @@
         document.getElementById('modelo').value = item.modelo || '';
         document.getElementById('medidas').value = item.medidas || '';
         document.getElementById('vol').value = item.vol || '';
-        document.getElementById('peso').value = item.peso || '';
+        document.getElementById('peso').value = item.peso || 0;
         document.getElementById('mesa').value = item.mesa || '';
         document.getElementById('motor').value = item.motor || '';
         document.getElementById('infoAdd').value = item.infoAdd || '';
@@ -532,7 +541,7 @@
         else if (idTela === 'telaCadastro') atualizarTabelaCadastro();
     }
 
-    // Exibe apenas Marca e Modelo no select
+    // Exibe somente Marca e Modelo no select da busca
     function carregarSelectCalculadora(lista) {
         const select = document.getElementById('modeloSelect');
         select.innerHTML = '';
@@ -548,7 +557,6 @@
         lista.forEach((item, index) => {
             const opt = document.createElement('option');
             opt.value = index;
-            // Exibe apenas Marca - Modelo
             opt.innerText = `${item.marca} - ${item.modelo}`;
             select.appendChild(opt);
         });
